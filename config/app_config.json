@@ -9,12 +9,12 @@
       "effectiveStartYear": 2025,
       "effectiveEndMonth": null,
       "effectiveEndYear": null,
-      "otMultiplier": 1.5,
+      "otMultiplier": 1.25,
       "ramadanHours": 10,
-      "ramadanOT": false,
+      "ramadanOT": true,
       "holidayOT": true,
       "holidayOTMult": 1.5,
-      "otAgreement": false
+      "otAgreement": true
     },
     {
       "id": "vr_transguard",
