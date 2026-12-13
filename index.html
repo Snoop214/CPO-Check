@@ -158,6 +158,13 @@ tbody tr:hover{background:#f0ebe4}
     </select>
   </div>
   <div class="spacer"></div>
+  <div style="display:flex;align-items:center;gap:7px">
+    <label style="font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;white-space:nowrap">Talabat Picker</label>
+    <div onclick="toggleTalabatPicker()" id="talabatPickerToggleDash" title="ON: only stores with picker attendance" style="width:40px;height:22px;border-radius:11px;background:var(--primary);cursor:pointer;position:relative;transition:background .2s;flex-shrink:0">
+      <div style="width:18px;height:18px;background:#fff;border-radius:50%;position:absolute;top:2px;right:2px;transition:all .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)"></div>
+    </div>
+    <span id="talabatPickerLabelDash" style="font-size:11px;color:var(--primary);font-weight:600">ON</span>
+  </div>
   <div class="refresh-info" id="refreshInfo">Last refresh: —</div>
   <button class="btn btn-primary" onclick="doRefresh()" id="refreshBtn"><i class="fas fa-sync-alt"></i> Refresh</button>
 </div>
@@ -599,14 +606,27 @@ function populateDatePicker(period){
 // FILTERS
 // ================================================================
 function populateFilters(){
-  var chains={},cities={},sups={},tpls={};
+  var chains={},cities={},sups={},tpls={},pickerChainSet={};
   APP.allData.forEach(function(r){
-    if(r.chain)chains[r.chain]=1;
+    var cn=normalizeChainName(r.chain)||r.chain;
+    if(cn)chains[cn]=1;
     if(r.city)cities[r.city]=1;
     if(r.supervisor)sups[r.supervisor]=1;
     if(r.dept3pl)r.dept3pl.split(', ').forEach(function(d){if(d)tpls[d]=1;});
+    if(r.pickerCount>0&&cn)pickerChainSet[cn]=1;
   });
-  fillSel('fChain',chains);fillSel('fCity',cities);
+  // Chain dropdown with TP badge for chains that have picker attendance
+  var chainSel=document.getElementById('fChain');
+  var chainVal=chainSel.value;
+  chainSel.innerHTML='<option value="">All</option>';
+  Object.keys(chains).sort().forEach(function(k){
+    var opt=document.createElement('option');
+    opt.value=k;
+    opt.textContent=k+(pickerChainSet[k]?' 🟠':'');
+    chainSel.appendChild(opt);
+  });
+  if(chainVal)chainSel.value=chainVal;
+  fillSel('fCity',cities);
   if((APP.user.role||'').toLowerCase()!=='supervisor')fillSel('fSup',sups);
   fillSel('f3PL',tpls);
 }
@@ -624,11 +644,12 @@ function applyFilters(){
   var q=(document.getElementById('searchInput')||{}).value||'';
   q=q.toLowerCase().trim();
   APP.filteredData=APP.allData.filter(function(r){
-    if(chain&&r.chain!==chain)return false;
+    if(chain&&normalizeChainName(r.chain)!==chain&&r.chain!==chain)return false;
     if(city&&r.city!==city)return false;
     if(sup&&r.supervisor!==sup)return false;
     if(tpl&&r.dept3pl.indexOf(tpl)<0)return false;
     if(q&&r.storeName.toLowerCase().indexOf(q)<0&&r.chain.toLowerCase().indexOf(q)<0&&r.vendorId.indexOf(q)<0&&r.supervisor.toLowerCase().indexOf(q)<0)return false;
+    if(APP.talabatPickerOnly!==false&&r.pickerCount===0)return false;
     return true;
   });
   sortData();renderDashboard();
@@ -1357,11 +1378,18 @@ function normalizeChainName(raw){
 function toggleTalabatPicker(){
   APP.talabatPickerOnly=APP.talabatPickerOnly===false?true:false;
   var on=APP.talabatPickerOnly!==false;
-  var tog=document.getElementById('talabatPickerToggle');
-  var lbl=document.getElementById('talabatPickerLabel');
-  if(tog){tog.style.background=on?'var(--primary)':'#cbd5e1';var knob=tog.querySelector('div');if(knob){knob.style.right=on?'2px':'auto';knob.style.left=on?'auto':'2px';}}
-  if(lbl){lbl.textContent=on?'ON':'OFF';lbl.style.color=on?'var(--primary)':'var(--muted)';}
+  // Sync all toggle instances (dashboard + historical)
+  ['talabatPickerToggle','talabatPickerToggleDash'].forEach(function(id){
+    var tog=document.getElementById(id);
+    if(tog){tog.style.background=on?'var(--primary)':'#cbd5e1';var knob=tog.querySelector('div');if(knob){knob.style.right=on?'2px':'auto';knob.style.left=on?'auto':'2px';}}
+  });
+  ['talabatPickerLabel','talabatPickerLabelDash'].forEach(function(id){
+    var lbl=document.getElementById(id);
+    if(lbl){lbl.textContent=on?'ON':'OFF';lbl.style.color=on?'var(--primary)':'var(--muted)';}
+  });
   showToast('Talabat Picker: '+(on?'ON — attendance stores only':'OFF — all stores'),'success');
+  // Re-apply dashboard filters if on dashboard
+  if(document.getElementById('fChain'))applyFilters();
 }
 function downloadTrendChart(){
   var rows=APP._trendTableRows;
@@ -1429,9 +1457,23 @@ function renderHistoricalView(){
   html+='<button class="'+(trendMetric==='both'?'active':'')+'" onclick="setTrendMetric(\'both\',this)">Both</button>';
   html+='</div></div>';
 
-  // Chain filter
+  // Build set of chains/stores that have picker attendance
+  var pickerChains={}, pickerStores={};
+  if(APP.allData&&APP.allData.length){
+    APP.allData.forEach(function(r){
+      if(r.pickerCount>0){
+        pickerChains[normalizeChainName(r.chain)]=1;
+        pickerStores[r.vendorId]=1;
+      }
+    });
+  }
+
+  // Chain filter — with talabat picker icon
   html+='<div class="fg"><label>Chain</label><select id="tChain" onchange="onTrendChainChange()"><option value="">All Chains</option>';
-  Object.keys(chains).sort().forEach(function(c){html+='<option>'+c+'</option>';});
+  Object.keys(chains).sort().forEach(function(c){
+    var icon=pickerChains[c]?' 🟠':'';
+    html+='<option value="'+c+'">'+c+icon+'</option>';
+  });
   html+='</select></div>';
 
   // Store filter — searchable multi-select with checkboxes
@@ -1446,9 +1488,12 @@ function renderHistoricalView(){
   var sortedVids=Object.keys(stores).sort(function(a,b){return stores[a].name.localeCompare(stores[b].name);});
   sortedVids.forEach(function(vid){
     var sc=stores[vid].chain||'';
-    html+='<label class="store-opt" data-chain="'+sc+'" style="display:block;width:100%;font-size:12px;cursor:pointer;padding:6px 12px;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onmouseover="this.style.background=\'#f5f0ea\'" onmouseout="this.style.background=\'transparent\'">';
-    html+='<input type="checkbox" class="store-cb" value="'+vid+'" onchange="onStoreCbChange()" checked style="width:14px;height:14px;accent-color:var(--primary);cursor:pointer;vertical-align:middle;margin-right:8px;flex-shrink:0">';
-    html+=stores[vid].name+'</label>';
+    var hasPicker=pickerStores[vid]?true:false;
+    var pickerBadge=hasPicker?' <span style="display:inline-block;background:#FF5A00;color:#fff;border-radius:4px;font-size:9px;font-weight:700;padding:1px 5px;vertical-align:middle;line-height:1.4">TP</span>':'';
+    html+='<label class="store-opt" data-chain="'+sc+'" style="display:flex;align-items:center;width:100%;font-size:12px;cursor:pointer;padding:6px 12px;box-sizing:border-box;gap:6px" onmouseover="this.style.background=\'#f5f0ea\'" onmouseout="this.style.background=\'transparent\'">';
+    html+='<input type="checkbox" class="store-cb" value="'+vid+'" onchange="onStoreCbChange()" checked style="width:14px;height:14px;accent-color:var(--primary);cursor:pointer;flex-shrink:0">';
+    html+='<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+stores[vid].name+'</span>'+pickerBadge;
+    html+='</label>';
   });
   html+='</div>';
   html+='<div style="padding:8px 10px;border-top:1px solid var(--border);display:flex;gap:6px">';
