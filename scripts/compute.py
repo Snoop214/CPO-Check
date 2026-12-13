@@ -1115,6 +1115,21 @@ def compute_cpo(period, date_index, orders, attend, master, cfg, is_mtd=False, i
         utr_mean = sum(pk_utrs) / len(pk_utrs) if pk_utrs else 0
         utr_std  = (sum((x - utr_mean) ** 2 for x in pk_utrs) / len(pk_utrs)) ** 0.5 if pk_utrs else 0
 
+        # Find first attendance date in this period (for Talabat Picker partial-month logic)
+        picker_start_date = None
+        if sp and not is_mtd:
+            period_start = dates[date_index] if date_index < len(dates) else None
+            for pk in sp:
+                if str(pk.get('userType', 'Picker')).strip().lower() != 'picker': continue
+                for a_dl in attend_dates:
+                    if period_start and a_dl < period_start: continue
+                    a_idx = attend_date_map.get(a_dl)
+                    if a_idx is not None and a_idx < len(pk.get('values', [])):
+                        if pk['values'][a_idx] > 0:
+                            if picker_start_date is None or a_dl < picker_start_date:
+                                picker_start_date = a_dl
+                            break
+
         if total_orders > 0 or picker_count > 0:
             results.append({
                 'vendorId': vendor_id, 'storeName': vendor_name,
@@ -1123,6 +1138,7 @@ def compute_cpo(period, date_index, orders, attend, master, cfg, is_mtd=False, i
                 'dept3pl': ', '.join(sorted(dept_set)),
                 'pickerCount': picker_count, 'maxDailyPickers': max_daily_pickers,
                 'presentDays': round(total_present, 2),
+                'pickerStartDate': picker_start_date,
                 'orders': round(total_orders, 1),
                 'pickerCost':  round(picker_cost),
                 'pickerCPO':   round(picker_cpo, 2),

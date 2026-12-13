@@ -1768,8 +1768,9 @@ function renderTrendChart(trendData){
     });
     var to=0,tc=0,uN=0,uD=0;
     rows.forEach(function(r){
-      to+=r.orders;tc+=r.pickerCost;
-      if(r.utr>0&&r.orders>0){uN+=r.orders;uD+=r.orders/r.utr;}
+      var eo=getEffectiveOrders(r,p.label);
+      to+=eo;tc+=r.pickerCost*(eo/Math.max(r.orders,1));
+      if(r.utr>0&&eo>0){uN+=eo;uD+=eo/r.utr;}
     });
     labels.push(p.label);
     cpoLine.push(to>0?Math.round(tc/to*100)/100:null);
@@ -1872,11 +1873,37 @@ function renderTrendTable(trendData){
       var rChain=normalizeChainName(r.chain);
       if(chain&&rChain!==chain)return false;
       if(stores.length>0&&stores.indexOf(r.vendorId)<0)return false;
+      // Talabat Picker filter
       if(APP.talabatPickerOnly!==false&&r.pickerCount===0)return false;
       return true;
     });
+
+    // For Talabat Picker ON + monthly view: pro-rate orders for stores
+    // where attendance started mid-month (only count orders from pickerStartDate onwards)
+    function getEffectiveOrders(r, periodLabel){
+      if(APP.talabatPickerOnly===false)return r.orders;
+      if(!r.pickerStartDate)return r.orders;
+      // Only applies to monthly periods
+      if(APP.trendView!=='monthly')return r.orders;
+      // Parse period (e.g. "2026-10") and pickerStartDate (e.g. "2026-10-15")
+      var pYear=parseInt(periodLabel.substring(0,4),10);
+      var pMonth=parseInt(periodLabel.substring(5,7),10);
+      var pStart=new Date(pYear,pMonth-1,1);
+      var pEnd=new Date(pYear,pMonth,0); // last day of month
+      var totalDays=pEnd.getDate();
+      var startDate=new Date(r.pickerStartDate);
+      // If attendance started on day 1, use full orders
+      if(startDate<=pStart)return r.orders;
+      // Count days from attendance start to end of month
+      var activeDays=Math.max(0,Math.floor((pEnd-startDate)/(86400000))+1);
+      return Math.round(r.orders*(activeDays/totalDays));
+    }
     var to=0,tc=0,uN=0,uD=0;
-    rows.forEach(function(r){to+=r.orders;tc+=r.pickerCost;if(r.utr>0&&r.orders>0){uN+=r.orders;uD+=r.orders/r.utr;}});
+    rows.forEach(function(r){
+      var eo=getEffectiveOrders(r,p.label);
+      to+=eo;tc+=r.pickerCost*(eo/Math.max(r.orders,1));
+      if(r.utr>0&&eo>0){uN+=eo;uD+=eo/r.utr;}
+    });
     var cpo=to>0?Math.round(tc/to*100)/100:0;
     var utr=uD>0?Math.round(uN/uD*10)/10:0;
     // % change
