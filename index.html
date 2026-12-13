@@ -1724,16 +1724,27 @@ function calculateTrend(){
       return;
     }
     var tf=toFetch[idx];
-    if(tf.period==='archive'){
-      google.script.run.withSuccessHandler(function(r){
-        if(!r.error){if(!APP.cache)APP.cache={};APP.cache[tf.key]=r;points.push({label:tf.label,data:r,key:tf.key});}
-        fetchNext(idx+1);
-      }).computeCPOFromArchive(tf.fileId,[type]);
+    var onSuccess=function(r){
+      if(r&&!r.error){if(!APP.cache)APP.cache={};APP.cache[tf.key]=r;points.push({label:tf.label,data:r,key:tf.key});}
+      fetchNext(idx+1);
+    };
+    // Static mode uses _staticBackend (Promise-based); Apps Script uses google.script.run
+    if(typeof _staticBackend!=='undefined'){
+      var p;
+      if(tf.period==='archive'){
+        p=Promise.resolve({error:'archive not supported in static mode'});
+      } else {
+        p=_staticBackend.getCPOData(tf.period,tf.dateIndex,[type]);
+      }
+      p.then(onSuccess).catch(function(){fetchNext(idx+1);});
+    } else if(typeof google!=='undefined'&&google.script){
+      if(tf.period==='archive'){
+        google.script.run.withSuccessHandler(onSuccess).withFailureHandler(function(){fetchNext(idx+1);}).computeCPOFromArchive(tf.fileId,[type]);
+      } else {
+        google.script.run.withSuccessHandler(onSuccess).withFailureHandler(function(){fetchNext(idx+1);}).getCPOData(tf.period,tf.dateIndex,[type]);
+      }
     } else {
-      google.script.run.withSuccessHandler(function(r){
-        if(!r.error){if(!APP.cache)APP.cache={};APP.cache[tf.key]=r;points.push({label:tf.label,data:r,key:tf.key});}
-        fetchNext(idx+1);
-      }).getCPOData(tf.period,tf.dateIndex,[type]);
+      fetchNext(idx+1);
     }
   }
   fetchNext(0);
