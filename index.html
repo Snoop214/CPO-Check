@@ -1634,10 +1634,11 @@ function onTrendChainChange(){
 function calculateTrend(){
   var trendView=APP.trendView||'weekly';
   var chain=document.getElementById('tChain').value;
-  var selectedStores=getSelectedStores(); // [] means all stores
+  var selectedStores=getSelectedStores();
   var fromVal=document.getElementById('tFrom').value;
   var toVal=document.getElementById('tTo').value;
   var type=document.getElementById('tType').value;
+  console.log('[calculateTrend] view='+trendView+' chain='+chain+' from='+fromVal+' to='+toVal+' staticMode='+window._staticMode);
 
   var ca=document.getElementById('trendChartArea');
   var ta=document.getElementById('trendTableArea');
@@ -1718,12 +1719,14 @@ function calculateTrend(){
   function fetchNext(idx){
     if(idx>=toFetch.length){
       var allPts=points.concat([]).sort(function(a,b){return a.label.localeCompare(b.label);});
+      console.log('[trend] done: points='+allPts.length+' toFetch='+toFetch.length+' cached='+points.length);
       APP._trendData={pts:allPts,chain:chain,stores:selectedStores,trendView:trendView};
       renderTrendChart(APP._trendData);
       renderTrendTable(APP._trendData);
       return;
     }
     var tf=toFetch[idx];
+    console.log('[trend] fetching '+idx+'/'+toFetch.length+': '+tf.period+' idx='+tf.dateIndex+' label='+tf.label);
     var onSuccess=function(r){
       if(r&&!r.error){if(!APP.cache)APP.cache={};APP.cache[tf.key]=r;points.push({label:tf.label,data:r,key:tf.key});}
       fetchNext(idx+1);
