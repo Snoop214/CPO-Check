@@ -1791,8 +1791,10 @@ function renderTrendChart(trendData){
     if(!p.data||p.data.error)return;
     var rows=p.data.data||[];
     rows=rows.filter(function(r){
-      if(chain&&r.chain!==chain)return false;
+      var rChain=normalizeChainName(r.chain);
+      if(chain&&rChain!==chain)return false;
       if(stores.length>0&&stores.indexOf(r.vendorId)<0)return false;
+      if(APP.talabatPickerOnly!==false&&r.pickerCount===0)return false;
       return true;
     });
     var to=0,tc=0,uN=0,uD=0;
