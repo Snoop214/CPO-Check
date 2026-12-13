@@ -1744,6 +1744,21 @@ function renderTrendChart(trendData){
   var pts=trendData.pts, chain=trendData.chain, stores=trendData.stores||[];
   var metric=APP.histMetric||'both';
 
+  // Pro-rate orders for Talabat Picker ON + monthly: only count orders from pickerStartDate onwards
+  function getEffectiveOrders(r,periodLabel){
+    if(APP.talabatPickerOnly===false)return r.orders;
+    if(!r.pickerStartDate||APP.trendView!=='monthly')return r.orders;
+    var pYear=parseInt(periodLabel.substring(0,4),10);
+    var pMonth=parseInt(periodLabel.substring(5,7),10);
+    var pStart=new Date(pYear,pMonth-1,1);
+    var pEnd=new Date(pYear,pMonth,0);
+    var totalDays=pEnd.getDate();
+    var startDate=new Date(r.pickerStartDate);
+    if(startDate<=pStart)return r.orders;
+    var activeDays=Math.max(0,Math.floor((pEnd-startDate)/86400000)+1);
+    return Math.round(r.orders*(activeDays/totalDays));
+  }
+
   // Build active filter badge
   var filterBadge='';
   if(chain)filterBadge+='<span style="background:var(--primary);color:#fff;border-radius:4px;padding:2px 8px;font-size:11px;margin-right:6px"><i class="fas fa-store" style="margin-right:3px"></i>'+chain+'</span>';
@@ -1860,6 +1875,21 @@ function renderTrendChart(trendData){
 function renderTrendTable(trendData){
   var ta=document.getElementById('trendTableArea'); if(!ta)return;
   var pts=trendData.pts, chain=trendData.chain, stores=trendData.stores||[];
+
+  // Defined here (and in renderTrendChart) so both functions can use it independently
+  function getEffectiveOrders(r,periodLabel){
+    if(APP.talabatPickerOnly===false)return r.orders;
+    if(!r.pickerStartDate||APP.trendView!=='monthly')return r.orders;
+    var pYear=parseInt(periodLabel.substring(0,4),10);
+    var pMonth=parseInt(periodLabel.substring(5,7),10);
+    var pStart=new Date(pYear,pMonth-1,1);
+    var pEnd=new Date(pYear,pMonth,0);
+    var totalDays=pEnd.getDate();
+    var startDate=new Date(r.pickerStartDate);
+    if(startDate<=pStart)return r.orders;
+    var activeDays=Math.max(0,Math.floor((pEnd-startDate)/86400000)+1);
+    return Math.round(r.orders*(activeDays/totalDays));
+  }
   var h='<div class="table-wrap"><div class="table-toolbar"><span style="font-size:12px;font-weight:600;color:var(--dark)">Trend Data</span><button class="btn btn-sm btn-outline" onclick="exportTrendCSV()"><i class="fas fa-download"></i> Export</button></div>';
   h+='<div class="tbl-scroll"><table><thead><tr>';
   h+='<th>Period</th><th style="text-align:right">Orders</th><th style="text-align:right">Orders Δ%</th><th style="text-align:right">Picker Cost</th>';
@@ -1880,24 +1910,6 @@ function renderTrendTable(trendData){
 
     // For Talabat Picker ON + monthly view: pro-rate orders for stores
     // where attendance started mid-month (only count orders from pickerStartDate onwards)
-    function getEffectiveOrders(r, periodLabel){
-      if(APP.talabatPickerOnly===false)return r.orders;
-      if(!r.pickerStartDate)return r.orders;
-      // Only applies to monthly periods
-      if(APP.trendView!=='monthly')return r.orders;
-      // Parse period (e.g. "2026-10") and pickerStartDate (e.g. "2026-10-15")
-      var pYear=parseInt(periodLabel.substring(0,4),10);
-      var pMonth=parseInt(periodLabel.substring(5,7),10);
-      var pStart=new Date(pYear,pMonth-1,1);
-      var pEnd=new Date(pYear,pMonth,0); // last day of month
-      var totalDays=pEnd.getDate();
-      var startDate=new Date(r.pickerStartDate);
-      // If attendance started on day 1, use full orders
-      if(startDate<=pStart)return r.orders;
-      // Count days from attendance start to end of month
-      var activeDays=Math.max(0,Math.floor((pEnd-startDate)/(86400000))+1);
-      return Math.round(r.orders*(activeDays/totalDays));
-    }
     var to=0,tc=0,uN=0,uD=0;
     rows.forEach(function(r){
       var eo=getEffectiveOrders(r,p.label);
