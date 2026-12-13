@@ -1773,8 +1773,8 @@ function renderTrendChart(trendData){
       if(r.utr>0&&eo>0){uN+=eo;uD+=eo/r.utr;}
     });
     labels.push(p.label);
-    cpoLine.push(to>0?Math.round(tc/to*100)/100:null);
-    utrLine.push(uD>0?Math.round(uN/uD*10)/10:null);
+    cpoLine.push(to>0&&tc>0?Math.round(tc/to*100)/100:null);
+    utrLine.push(uD>0&&tc>0?Math.round(uN/uD*10)/10:null);
     ordersLine.push(to>0?to:null);
   });
 
