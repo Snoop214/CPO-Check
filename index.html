@@ -1728,13 +1728,13 @@ function calculateTrend(){
       if(r&&!r.error){if(!APP.cache)APP.cache={};APP.cache[tf.key]=r;points.push({label:tf.label,data:r,key:tf.key});}
       fetchNext(idx+1);
     };
-    // Static mode uses _staticBackend (Promise-based); Apps Script uses google.script.run
-    if(typeof _staticBackend!=='undefined'){
+    // Static mode uses _dataFetchers (Promise-based); Apps Script uses google.script.run
+    if(window._staticMode){
       var p;
       if(tf.period==='archive'){
         p=Promise.resolve({error:'archive not supported in static mode'});
       } else {
-        p=_staticBackend.getCPOData(tf.period,tf.dateIndex,[type]);
+        p=_dataFetchers.getCPOData(tf.period,tf.dateIndex,[type]);
       }
       p.then(onSuccess).catch(function(){fetchNext(idx+1);});
     } else if(typeof google!=='undefined'&&google.script){
